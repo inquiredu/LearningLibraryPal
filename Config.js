@@ -2,21 +2,8 @@
  * Config.js
  * Central configuration for this deployment.
  *
- * SETUP INSTRUCTIONS (for new adopters):
- *  1. Set ALLOWED_DOMAIN to your Google Workspace domain (e.g. 'example.com').
- *     Users whose Google account email ends with @ALLOWED_DOMAIN can access the
- *     dashboard and wizard. The Learning Library page is always public.
- *
- *  2. Set ALLOWED_DOMAIN to '' to allow only the owner and explicitly listed accounts to access
- *     the dashboard (useful for personal/Gmail deployments).
- *
- *  3. Set APP_NAME to whatever name you want shown in the browser title and
- *     authorization error page.
- *
- *  4. After editing, do `clasp push` then create a new deployment version in the
- *     GAS Editor (Deploy → Manage deployments → Edit → New version → Deploy).
- *     In the deploy dialog, set "Who has access" to "Anyone" so that public
- *     Library links work without requiring a Google sign-in.
+ * Use the Sheet's Initial Setup for per-installation settings.
+ * Set an explicit allowlist here only if the deployment needs other facilitators.
  */
 
 const CONFIG = {
@@ -40,7 +27,7 @@ const CONFIG = {
 
   /**
    * Public routes that skip domain authentication entirely.
-   * The 'library' page is always public so shared session links work for anyone.
+   * The library route serves only published snapshots to the deployment audience.
    * 'capture' (table entry) and 'wall' (projector) are public pages too, but
    * every call they make also requires the session's live-capture table key.
    */

@@ -18,7 +18,7 @@ const EmailService = {
     if (!session.brief) throw new Error('No session brief. Complete the Wizard first.');
 
     // Get library URL for this session
-    const libraryUrl = session.libraryUrl || this._buildLibraryUrl(sessionId);
+    const libraryUrl = this._buildLibraryUrl(sessionId);
 
     // Get top pre-reading resources — exclude Internal resources (Planning Doc, Context, etc.)
     const allResources = SynthesisService.getResources(sessionId);
@@ -65,7 +65,7 @@ const EmailService = {
     const session = SessionService.getSession(sessionId);
     if (!session || !session.brief) return null;
 
-    const libraryUrl = session.libraryUrl || this._buildLibraryUrl(sessionId);
+    const libraryUrl = this._buildLibraryUrl(sessionId);
     const allResources = SynthesisService.getResources(sessionId);
     const publicResources = allResources.filter(r => r.isPublic !== false);
     const resources = publicResources
@@ -93,7 +93,7 @@ const EmailService = {
     const session = SessionService.getSession(sessionId);
     if (!session || !session.brief) return null;
 
-    const libraryUrl = session.libraryUrl || this._buildLibraryUrl(sessionId);
+    const libraryUrl = this._buildLibraryUrl(sessionId);
     const allResources = SynthesisService.getResources(sessionId);
     const publicResources = allResources.filter(r => r.isPublic !== false);
     const preReading = publicResources.filter(r => r.preReading).slice(0, 3);
@@ -106,7 +106,7 @@ const EmailService = {
     }));
 
     // Find the main meeting link (isMain first, then first meeting-type resource)
-    const meetings = allResources.filter(r => {
+    const meetings = publicResources.filter(r => {
       if ((r.type || '').toLowerCase() === 'meeting link') return true;
       const u = (r.url || '').toLowerCase();
       return u.includes('meet.google.com') || u.includes('zoom.us') || u.includes('teams.microsoft.com');
@@ -158,7 +158,7 @@ const EmailService = {
    */
   sendApprovedDraft: function(sessionId, recipients, subject, bodyContent) {
     const session = SessionService.getSession(sessionId);
-    const libraryUrl = session ? (session.libraryUrl || this._buildLibraryUrl(sessionId)) : '';
+    const libraryUrl = session ? (this._buildLibraryUrl(sessionId)) : '';
     const htmlBody = this._wrapInEmailTemplate(bodyContent, session || {}, libraryUrl);
     recipients.forEach(email => {
       MailApp.sendEmail(email, subject, '', { htmlBody: htmlBody });
@@ -172,12 +172,7 @@ const EmailService = {
   // ─── Private ────────────────────────────────────────────────────────────────
 
   _buildLibraryUrl: function(sessionId) {
-    try {
-      const base = ScriptApp.getService().getUrl();
-      return base ? base + '?page=library&session=' + sessionId : '';
-    } catch (e) {
-      return '';
-    }
+    return publishedLibraryUrl_(sessionId);
   },
 
   _wrapInEmailTemplate: function(body, session, libraryUrl) {

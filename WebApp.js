@@ -7,39 +7,11 @@
 // ─── Routing ─────────────────────────────────────────────────────────────────
 
 function doGet(e) {
-  // Cache the live published URL on first request so openDashboard() (Sheets menu) can read it.
-  // ScriptApp.getService().getUrl() from a menu trigger returns the dev URL; from doGet it's always /exec.
-  try {
-    var _liveUrl = ScriptApp.getService().getUrl();
-    if (_liveUrl) {
-      var _props = PropertiesService.getScriptProperties();
-      if (!_props.getProperty('WEB_APP_URL')) _props.setProperty('WEB_APP_URL', _liveUrl);
-    }
-  } catch(_ex) { /* script not yet deployed */ }
-
   const page = e && e.parameter && e.parameter.page ? e.parameter.page : 'dashboard';
 
   // Public pages (e.g. library) skip auth entirely so anyone with the link can access them.
   if (CONFIG.PUBLIC_PAGES.indexOf(page) === -1 && !isAuthorizedUser_()) {
     return unauthorizedPage_();
-  }
-
-  if (page === 'diag') {
-    try {
-      const ss = StorageService.master();
-      const sheet = ss ? ss.getSheetByName('Sessions') : null;
-      const data = sheet ? sheet.getDataRange().getValues() : [];
-      const info = {
-        spreadsheetId:   ss ? ss.getId() : null,
-        spreadsheetName: ss ? ss.getName() : null,
-        sheets:          ss ? ss.getSheets().map(s => s.getName()) : [],
-        sessionRowCount: Math.max(0, data.length - 1),
-        firstFourRows:   data.slice(0, 4)
-      };
-      return HtmlService.createHtmlOutput('<pre style="font-family:monospace;padding:20px">' + JSON.stringify(info, null, 2) + '</pre>');
-    } catch (err) {
-      return HtmlService.createHtmlOutput('<pre style="color:red;padding:20px">ERROR: ' + err.message + '\n' + err.stack + '</pre>');
-    }
   }
 
   if (page === 'capture' || page === 'wall' || page === 'board' || page === 'tablecards') {
@@ -61,17 +33,17 @@ function doGet(e) {
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
-  if (page === 'library') {
+  if (page === 'library' || page === 'preview') {
     const sessionId = validateSessionId_(e.parameter.session || '');
-    const output = HtmlService.createHtmlOutputFromFile('LibraryPage')
-      .setTitle('Learning Library')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-
-    // Inject session ID into the page for client-side fetch
-    const html = output.getContent().replace('__SESSION_ID__', sessionId);
-    return HtmlService.createHtmlOutput(html)
-      .setTitle('Learning Library')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    const preview = page === 'preview';
+    const output = HtmlService.createHtmlOutputFromFile('LibraryPage');
+    const html = output.getContent()
+      .replace('__SESSION_ID__', sessionId)
+      .replace('__LIBRARY_PREVIEW__', String(preview));
+    const result = HtmlService.createHtmlOutput(html)
+      .setTitle(preview ? 'Draft preview — Learning Library' : 'Learning Library')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    return preview ? result : result.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
   if (page === 'design') {
@@ -96,7 +68,7 @@ function doGet(e) {
 function getDashboardData() {
   AuthService.requireUser();
   const cache = CacheService.getScriptCache();
-  const CACHE_KEY = 'dashboard_v2';
+  const CACHE_KEY = 'dashboard_v3';
   const hit = cache.get(CACHE_KEY);
   if (hit) {
     try { return JSON.parse(hit); } catch (e) {}
@@ -104,6 +76,7 @@ function getDashboardData() {
   SessionService.ensureMasterSheet();
   const sessions = SessionService.getAllSessions();
   const baseUrl = getWebAppUrl_();
+  const published = PublicationService.publishedIds();
   const data = sessions.reverse().map(s => ({
     id:         s.id,
     name:       s.name,
@@ -118,7 +91,9 @@ function getDashboardData() {
     hasGems:    !!(s.gems && s.gems.length),
     gemsJson:   s.gems ? JSON.stringify(s.gems) : '[]',
     hasBrief:   !!(s.brief && s.brief.overview),
-    libraryUrl: baseUrl ? baseUrl + '?page=library&session=' + s.id : ''
+    published:  published.has(s.id),
+    previewUrl: baseUrl ? baseUrl + '?page=preview&session=' + encodeURIComponent(s.id) : '',
+    libraryUrl: published.has(s.id) ? libraryUrl_(s.id) : ''
   }));
   try { cache.put(CACHE_KEY, JSON.stringify(data), 60); } catch (e) {}
   return data;
@@ -208,31 +183,35 @@ function webSendNewsletterEmail(sessionId, recipients, subject, fullHtml) {
  */
 function getLibraryData(sessionId) {
   validateSessionId_(sessionId);
-  // Cache for performance — library data doesn't change during a page load
-  const cacheKey = 'library_v2_' + sessionId;
-  const cache = CacheService.getScriptCache();
-  const cached = cache.get(cacheKey);
-  if (cached) {
-    try { return JSON.parse(cached); } catch (e) { /* fall through */ }
-  }
-
-  const data = LibraryService.buildLibraryData(sessionId);
-
-  // Cache for 60 seconds — short enough that facilitator changes appear promptly
-  try {
-    cache.put(cacheKey, JSON.stringify(data), 60);
-  } catch (e) { /* data may be too large for cache — skip */ }
-
+  const data = PublicationService.read(sessionId);
+  if (!data) throw new Error('This learning library is unavailable. Ask your facilitator for the link.');
   return data;
 }
 
-/**
- * Invalidates the library cache for a session (call after synthesis or gems update).
- */
-function invalidateLibraryCache_(sessionId) {
-  const c = CacheService.getScriptCache();
-  c.remove('library_v2_' + sessionId);
-  c.remove('dashboard_v2'); // invalidate dashboard cache when any session data changes
+function getLibraryPreview(sessionId) {
+  AuthService.requireUser();
+  return LibraryService.buildLibraryData(validateSessionId_(sessionId));
+}
+
+function webSetLibraryPublished(sessionId, publish) {
+  AuthService.requireUser();
+  validateSessionId_(sessionId);
+  if (typeof publish !== 'boolean') throw new Error('Choose Publish or Unpublish.');
+  return withResourceWriteLock_(() => {
+    if (publish) {
+      if (!libraryUrl_(sessionId)) throw new Error('Save a deployment URL in Initial Setup before publishing.');
+      PublicationService.publish(sessionId);
+    }
+    else PublicationService.unpublish(sessionId);
+    // Commit the Sheet write before letting another publisher acquire the lock.
+    SpreadsheetApp.flush();
+    invalidateLibraryCache_(sessionId);
+    return { published: publish };
+  });
+}
+
+function invalidateLibraryCache_() {
+  CacheService.getScriptCache().remove('dashboard_v3');
   return true;
 }
 
@@ -624,12 +603,31 @@ function unauthorizedPage_() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+function isDeploymentUrl_(url) {
+  return /^https:\/\/script\.google\.com\/macros\/(?:a\/[^/?#]+\/)?s\/[a-zA-Z0-9_-]+\/exec$/.test(url);
+}
+
 function getWebAppUrl_() {
-  try {
-    return ScriptApp.getService().getUrl();
-  } catch (e) {
-    return '';
-  }
+  if (typeof CAPTURE_BOARD_URL === 'string' && isDeploymentUrl_(CAPTURE_BOARD_URL)) return CAPTURE_BOARD_URL;
+  const saved = PropertiesService.getScriptProperties().getProperty('WEB_APP_URL');
+  if (isDeploymentUrl_(saved)) return saved;
+  const url = ScriptApp.getService().getUrl();
+  return isDeploymentUrl_(url) ? url : '';
+}
+
+function getParticipantBaseUrl_() {
+  if (typeof CAPTURE_PUBLIC_URL === 'string' && isDeploymentUrl_(CAPTURE_PUBLIC_URL)) return CAPTURE_PUBLIC_URL;
+  const saved = PropertiesService.getScriptProperties().getProperty('CAPTURE_PUBLIC_URL');
+  return isDeploymentUrl_(saved) ? saved : getWebAppUrl_();
+}
+
+function libraryUrl_(sessionId) {
+  const base = getParticipantBaseUrl_();
+  return base ? base + '?page=library&session=' + encodeURIComponent(sessionId) : '';
+}
+
+function publishedLibraryUrl_(sessionId) {
+  return PublicationService.isPublished(sessionId) ? libraryUrl_(sessionId) : '';
 }
 
 /**
@@ -665,12 +663,11 @@ function webGetPageBuilderData(sessionId) {
   AuthService.requireUser();
   const session = SessionService.getSession(sessionId);
   if (!session) throw new Error('Session not found: ' + sessionId);
-  const resources = SynthesisService.getResources(sessionId);
-  const baseUrl   = getWebAppUrl_();
+  const resources = SynthesisService.getResources(sessionId).filter(resource => resource.isPublic !== false);
   return {
     session:    session,
     resources:  resources,
-    libraryUrl: baseUrl ? baseUrl + '?page=library&session=' + sessionId : (session.libraryUrl || '')
+    libraryUrl: publishedLibraryUrl_(sessionId)
   };
 }
 

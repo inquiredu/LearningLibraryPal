@@ -835,6 +835,7 @@
   </div><!-- /#content -->
 
   <script>
+    var LIBRARY_PREVIEW = '__LIBRARY_PREVIEW__' === 'true';
     var SESSION_ID = '__SESSION_ID__';
     var _checklistSaved = {};
     var _checklistTotal = 0;
@@ -848,13 +849,13 @@
           '<p style="color:#721C24;padding:40px;text-align:center;">No session ID provided.</p>';
         return;
       }
-      google.script.run
+      var request = google.script.run
         .withSuccessHandler(renderLibrary)
         .withFailureHandler(function(err) {
-          document.getElementById('loading').innerHTML =
-            '<p style="color:#721C24;padding:40px;text-align:center;">Error: ' + err.message + '</p>';
-        })
-        .getLibraryData(SESSION_ID);
+          document.getElementById('loading').textContent = err.message;
+        });
+      if (LIBRARY_PREVIEW) request.getLibraryPreview(SESSION_ID);
+      else request.getLibraryData(SESSION_ID);
     };
 
     // ── Main render ───────────────────────────────────────────────────────────

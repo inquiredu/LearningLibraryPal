@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 // Runs scripts/poc.sh in a throwaway folder against a fake clasp that records
 // every call, so no Google account is touched.
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llp-poc-test-'));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'llp-poc-test-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.copyFileSync(path.join(__dirname, '../scripts/poc.sh'), path.join(dir, 'scripts/poc.sh'));

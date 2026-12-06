@@ -20,14 +20,10 @@ const SitesService = {
     const session = SessionService.getSession(sessionId);
     if (!session) throw new Error('Session not found: ' + sessionId);
 
-    const resources = SynthesisService.getResources(sessionId);
+    const resources = SynthesisService.getResources(sessionId).filter(resource => resource.isPublic !== false);
     const gems = (Array.isArray(session.gems) ? session.gems : []).map(skillsNormalize_).filter(Boolean);
 
-    // Compute the library URL for this session
-    const baseUrl = typeof getWebAppUrl_ === 'function' ? getWebAppUrl_() : '';
-    const libraryUrl = baseUrl
-      ? baseUrl + '?page=library&session=' + sessionId
-      : (session.libraryUrl || '');
+    const libraryUrl = publishedLibraryUrl_(sessionId);
 
     // Locate 04_Final folder
     const finalFolderId = this._getFinalFolderId(session.folderUrl);

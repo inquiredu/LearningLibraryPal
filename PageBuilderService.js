@@ -23,7 +23,8 @@ const PageBuilderService = {
     const session = SessionService.getSession(sessionId);
     if (!session) throw new Error('Session not found: ' + sessionId);
 
-    const resources = SynthesisService.getResources(sessionId);
+    session.libraryUrl = publishedLibraryUrl_(sessionId);
+    const resources = SynthesisService.getResources(sessionId).filter(resource => resource.isPublic !== false);
     const sections  = [];
     const self = this;
 

@@ -36,8 +36,7 @@ const SessionService = {
    * Ensures the Master Sheet has the Sessions and Settings tabs.
    * Creates them if missing. Called from Initial Setup and authorized session/dashboard operations.
    */
-  ensureMasterSheet: function() {
-    const ss = StorageService.master();
+  ensureMasterSheet: function(ss = StorageService.master()) {
     let sessionsSheet = ss.getSheetByName(this.SESSIONS_SHEET_NAME);
     if (!sessionsSheet) {
       sessionsSheet = ss.insertSheet(this.SESSIONS_SHEET_NAME);
@@ -56,10 +55,6 @@ const SessionService = {
     if (!settingsSheet) {
       settingsSheet = ss.insertSheet(this.SETTINGS_SHEET_NAME);
       settingsSheet.getRange('A1:B1').setValues([['Setting', 'Value']]);
-      settingsSheet.getRange('A2:B3').setValues([
-        ['Root Folder ID', ''],
-        ['Gemini API Key', '']
-      ]);
       settingsSheet.getRange(1, 1, 1, 2)
         .setBackground('#0B2B46').setFontColor('#FFFFFF').setFontWeight('bold');
     }
@@ -112,8 +107,7 @@ const SessionService = {
     row[this.COL.BRAND]      = brand || 'Learning Library';
     row[this.COL.STATUS]     = 'Active';
     row[this.COL.FOLDER_URL] = sessionFolder.getUrl();
-    const baseUrl = getWebAppUrl_();
-    row[this.COL.LIBRARY_URL]= baseUrl ? baseUrl + '?page=library&session=' + sessionId : '';
+    row[this.COL.LIBRARY_URL]= '';
     row[this.COL.DB_URL]     = db.getUrl();
     row[this.COL.EMAIL_SENT] = 'No';
     row[this.COL.BRIEF_JSON] = JSON.stringify(brief);

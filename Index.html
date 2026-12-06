@@ -472,6 +472,15 @@
     </div>
   </div>
 
+  <dialog id="publicationDialog" aria-labelledby="publicationTitle" style="max-width:28rem;border:1px solid #dde4ed;border-radius:12px;padding:24px">
+    <h2 id="publicationTitle"></h2>
+    <p id="publicationMessage" style="margin:12px 0 20px"></p>
+    <form method="dialog" style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-ghost" autofocus>Cancel</button>
+      <button class="btn btn-primary" id="publicationConfirm" type="button"></button>
+    </form>
+  </dialog>
+
   <script>
     var _peopleSessionId = null;
     var _peopleActiveTab = 'collab';
@@ -636,10 +645,21 @@
     // ── Pipeline actions ───────────────────────────────────────────────────────
 
     function setLibraryPublished(button, publish) {
-      var message = publish
-        ? 'Publish the current draft to everyone who can open the participant link? Review Preview draft before publishing.'
-        : 'Unpublish this library? The participant link will stop serving the page.';
-      if (!window.confirm(message)) return;
+      var dialog = document.getElementById('publicationDialog');
+      var action = document.getElementById('publicationConfirm');
+      document.getElementById('publicationTitle').textContent = publish ? 'Publish library' : 'Unpublish library';
+      document.getElementById('publicationMessage').textContent = publish
+        ? 'Anyone who can open the participant link can see this version. Review the draft preview before publishing.'
+        : 'The participant link will stop serving this library.';
+      action.textContent = publish ? 'Publish' : 'Unpublish';
+      action.onclick = function() {
+        dialog.close();
+        updateLibraryPublication(button, publish);
+      };
+      dialog.showModal();
+    }
+
+    function updateLibraryPublication(button, publish) {
       setBtnLoading(button, publish ? 'Publishing…' : 'Unpublishing…');
       google.script.run
         .withSuccessHandler(function() {

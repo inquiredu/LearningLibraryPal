@@ -1,6 +1,15 @@
 # Private pilot verification
 
-Google Workspace copy verification confirmed that the clean Sheet creates a distinct bound project and that the copied script adds its menus and requests authorization. Apps Script accepted a versioned, owner-only deployment from the copy. Complete the remaining checks with the adopter’s account and intended audience.
+## Private pilot results
+
+On December 6, 2026, the owner authorized a copy of the clean Sheet. The copy had an independent bound script and ran as an owner-only Apps Script web app (version 3).
+
+- Created a fictional session in the wizard and confirmed the Drive folder, project database, and dashboard session card.
+- Added one public reading and one internal planning resource. The owner’s preview and published participant page showed the reading and omitted the internal resource.
+- Confirmed the participant link was unavailable before first publication. A draft resource visibility change left the published page intact until the update was published. Unpublishing made the same URL unavailable again.
+- Restored and republished the sample reading. The owner could open the published link. A signed-out request redirected to Google sign-in.
+
+This pilot used sample URLs with no Gemini key. Live synthesis, email delivery, native Drive resource sharing, and access with a separate non-owner account remain unverified.
 
 Use a new project and test materials. The owner must finish Initial Setup from its bound spreadsheet. Begin with **Execute as Me / Only myself**.
 

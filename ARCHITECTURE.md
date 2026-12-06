@@ -57,7 +57,7 @@ Browser
 
 ## Key Design Decisions
 
-**Container-bound setup, explicit web storage** — Initial Setup runs from the bound Sheet and records `MASTER_SPREADSHEET_ID` and `OWNER_EMAIL`. Web-app and service code use `StorageService.master()` / `SpreadsheetApp.openById()`. Missing setup fails with a clear instruction. Only Sheet-specific menu actions use the active editor.
+**Container-bound setup, explicit web storage** — Initial Setup runs from the bound Sheet and records `MASTER_SPREADSHEET_ID`, `MASTER_SCRIPT_ID`, and `OWNER_EMAIL`. Web-app and service code use `StorageService.master()` / `SpreadsheetApp.openById()`. Missing setup fails with a clear instruction. Only Sheet-specific menu actions use the active editor.
 
 **Drive Picker removed** — GAS web app pages are sandboxed to `*.googleusercontent.com`; the Picker API validates origin against `docs.google.com`/`script.google.com` and rejects the web app origin. Replaced with:
 1. **Folder browser** — user pastes a Drive folder URL → `getDriveFilesInFolder()` (server-side `DriveApp`) returns file list → checkbox selection
@@ -65,7 +65,7 @@ Browser
 
 **Web app vs. dialog mode detection** — `google.script.host.origin === 'https://docs.google.com'` is true only in Sheets modal dialogs; false in web app pages. Used in Wizard.html to route `Cancel` back to dashboard vs. `google.script.host.close()`.
 
-**Authorization** — `AuthService` verifies the active caller before every privileged RPC. The public library returns only participant data. Internal helpers end in `_`, making them private to Apps Script. Initial Setup is owner-only; no stored API key or OAuth token is returned to the browser.
+**Authorization** — `AuthService` verifies the active caller before every privileged RPC. Draft preview requires a facilitator. Participant links return the approved snapshot from the Published Libraries tab. Publishing replaces the snapshot, and unpublishing clears it. Internal helpers end in `_`, making them private to Apps Script. Initial Setup is owner-only; no stored API key or OAuth token is returned to the browser.
 
 **Synthesis recovery** — Results are flushed per resource. A script lock prevents overlapping synthesis and application resource edits. Runs pause between resources after a soft four-minute deadline; ordinary Synthesize skips completed rows and resumes unfinished ones.
 
@@ -84,7 +84,7 @@ Browser
 | 6 | Brand |
 | 7 | Status |
 | 8 | Folder URL |
-| 9 | Library URL |
+| 9 | Legacy Library URL |
 | 10 | Project DB URL |
 | 11 | Email Sent |
 | 12 | Brief JSON |
@@ -98,4 +98,4 @@ Browser
 | `GEMINI_API_KEY` | Google AI Studio API key |
 | `ROOT_FOLDER_ID` | Parent Drive folder for all sessions (auto-created if missing) |
 
-Additional Script Properties: `MASTER_SPREADSHEET_ID`, `OWNER_EMAIL`, `GEMINI_MODEL`, and cached `WEB_APP_URL`. See README for setup and deployment.
+Additional Script Properties include `MASTER_SPREADSHEET_ID`, `MASTER_SCRIPT_ID`, `OWNER_EMAIL`, `GEMINI_MODEL`, and the configured dashboard and participant deployment URLs (`WEB_APP_URL` and `CAPTURE_PUBLIC_URL`). See README for setup and deployment.

@@ -524,12 +524,6 @@
 
     function renderSessions(sessions) {
       _sessionsData = sessions || [];
-      // Extract the exec base URL from a session's libraryUrl (more reliable than window.location.href in GAS sandbox)
-      if (!_appBaseUrl) {
-        for (var _i = 0; _i < _sessionsData.length; _i++) {
-          if (_sessionsData[_i].libraryUrl) { _appBaseUrl = _sessionsData[_i].libraryUrl.split('?')[0]; break; }
-        }
-      }
       document.getElementById('loader').style.display = 'none';
       var grid = document.getElementById('sessions-grid');
       grid.style.display = 'flex';
@@ -601,9 +595,13 @@
               stepper +
             '</div>' +
             '<div class="sc-cta">' +
-              (s.libraryUrl
-                ? '<a href="' + s.libraryUrl + '" target="_blank" class="btn btn-primary btn-sm">Open Library &rarr;</a>'
+              (s.previewUrl
+                ? '<a href="' + esc(s.previewUrl) + '" target="_blank" class="btn btn-ghost btn-sm">Preview draft</a>'
                 : '') +
+              (s.libraryUrl
+                ? '<a href="' + esc(s.libraryUrl) + '" target="_blank" class="btn btn-primary btn-sm">Participant page &rarr;</a>'
+                : '') +
+              '<span class="sc-tag">' + (s.published ? 'Published' : 'Draft') + '</span>' +
               sideLinks +
             '</div>' +
           '</div>' +
@@ -620,6 +618,11 @@
             '</div>' +
             '<button class="btn btn-ghost btn-xs" onclick="runGems(\'' + s.id + '\', this)">🧰 Skills</button>' +
             gemLinksBtn +
+            '<button class="btn btn-primary btn-xs" onclick="setLibraryPublished(this, true)" data-session="' + esc(s.id) + '">' +
+              (s.published ? 'Publish update' : 'Publish library') + '</button>' +
+            (s.published
+              ? '<button class="btn btn-ghost btn-xs" onclick="setLibraryPublished(this, false)" data-session="' + esc(s.id) + '">Unpublish</button>'
+              : '') +
             '<div class="sc-action-sep"></div>' +
             '<div class="sc-spacer"></div>' +
             '<button class="btn btn-dark btn-xs" onclick="openPageBuilder(\'' + s.id + '\')">🎨 Design</button>' +
@@ -631,6 +634,24 @@
     }
 
     // ── Pipeline actions ───────────────────────────────────────────────────────
+
+    function setLibraryPublished(button, publish) {
+      var message = publish
+        ? 'Publish the current draft to everyone who can open the participant link? Review Preview draft before publishing.'
+        : 'Unpublish this library? The participant link will stop serving the page.';
+      if (!window.confirm(message)) return;
+      setBtnLoading(button, publish ? 'Publishing…' : 'Unpublishing…');
+      google.script.run
+        .withSuccessHandler(function() {
+          showAlert(publish ? 'Library published.' : 'Library unpublished.', 'success');
+          loadDashboard();
+        })
+        .withFailureHandler(function(err) {
+          resetBtn(button);
+          showAlert(err.message, 'error');
+        })
+        .webSetLibraryPublished(button.dataset.session, publish);
+    }
 
     function showSynthesisResult(res) {
       var unfinished = res.remaining > 0 || res.paused;

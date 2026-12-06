@@ -27,15 +27,15 @@ Decisions:
 
 ## Remaining release work
 
-1. Run the private Google Workspace pilot in [PILOT.md](PILOT.md), including real model access and identity behavior. Local mocks cannot certify it.
-2. Introduce session-wide Draft → Preview → Published states, with a publication snapshot so AI regeneration cannot immediately change an already shared participant page.
+1. Complete the remaining Google Workspace pilot checks in [PILOT.md](PILOT.md), including first-run authorization, real model access, and identity behavior.
+2. The release candidate adds Draft → Preview → Published and saves a snapshot for the participant link. Verify publish, republish, and withdrawal in the Workspace pilot.
 3. Simplify the main journey to Create → Add materials → Review → Preview → Share. Keep Gems, NotebookLM, page composition and newsletters optional.
 4. Bring across private-version post-event review/approval and branding selectively, with schema migration and privacy tests.
 5. Add email delivery tracking/idempotency before bulk participant campaigns; a retry after partial delivery can currently resend to earlier recipients.
 
 ## Tooling limitation
 
-`npm audit` reports a high-severity stack-exhaustion advisory in clasp 3.4.1's transitive `braces`/`micromatch` dependency. Compatible `npm audit fix` does not resolve it; npm's forced suggestion downgrades clasp to 2.5.0. No forced downgrade was applied. This is local development tooling and is excluded from Apps Script uploads. Use the checked-in simple ignore patterns; track an upstream fix before broad distribution. Advisory: https://github.com/advisories/GHSA-vfj7-8cjw-p6xm.
+The lockfile applies compatible audit updates. npm still reports advisories in clasp's development dependency tree. Its forced fix would downgrade clasp to 2.5.0, which uses different commands. The Sheet-copy path needs no Node dependencies, and the deployment allowlist excludes the local tooling.
 
 ## Platform references verified during implementation
 

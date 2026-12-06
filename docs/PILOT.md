@@ -1,29 +1,29 @@
 # Private pilot verification
 
-Status: **not run against Google Workspace yet**. Local tests use mocks. They do not verify OAuth consent, a real deployment, Gemini access, Drive policies or email delivery.
+Google Workspace copy verification confirmed that the clean Sheet creates a distinct bound project and that the copied script adds its menus and requests authorization. Apps Script accepted a versioned, owner-only deployment from the copy. Complete the remaining checks with the adopter’s account and intended audience.
 
 Use a new project and test materials. The owner must finish Initial Setup from its bound spreadsheet. Begin with **Execute as Me / Only myself**.
 
 ## One complete learning session
 
-1. Open the dashboard and create a session titled “Pilot: Evaluating AI-generated learning materials.” Confirm the Sessions row, session folders, project database and library URL exist.
+1. Open the dashboard and create a session titled “Pilot: Evaluating AI-generated learning materials.” Confirm the Sessions row, session folders, project database and draft preview exist.
 2. Add a short Google Doc, a Google Slides deck and a public article. Add a private planning document and mark a sample meeting link internal.
 3. Run Synthesis. Confirm per-resource completion, useful summaries and source-grounded questions. If a request fails, check that the row shows an error and that fixing the key/model and running Synthesize retries it.
 4. Preview the library. Internal resources and the internal meeting must be absent. Public resources should appear in the selected order. Check that Drive permissions actually permit the intended participants to open each source.
-5. Generate Gems if desired; review their instructions and add the intended links.
+5. Generate Skills if desired, review their instructions, and add the intended links. Publish the library and open the participant page from the dashboard. Edit the draft and confirm the published page stays the same. Publish the update and confirm the new version appears. Unpublish and reload the participant page to verify withdrawal. Republish when ready for the email check.
 6. Preview an email in the dashboard. Send **only after approving its content and recipients**, initially to your own test address. Verify the received message and its library link.
 7. Reload both the Sheet and dashboard. Confirm data persists and both entry points work.
 
 ## Access checks before expanding the audience
 
-In a separate test deployment, select the intended audience, including anonymous access only if the participant page is meant to support it. These checks cannot be performed against an owner-only deployment using a second account.
+In a second deployment of the same test project, select the intended audience, including anonymous access only if the participant page is meant to support it. These checks cannot be performed against an owner-only deployment using a second account.
 
 - The owner can use the dashboard. An unrelated account cannot.
 - An intended facilitator can access protected functionality only when its verified email is in the allowlist or configured domain. If Google withholds its email, access must remain denied.
 - A participant can open the library route but cannot invoke privileged handlers such as `getDashboardData`, `getSetupConfig`, `webGetParticipants` or `getDriveNavigate` through `google.script.run`.
 - There is no browser-callable `getGeminiApiKey` or `getOAuthToken` function.
 - An internal meeting and an internal document are absent from the library response, not just visually hidden.
-- Resource additions, visibility changes and removals invalidate the participant cache.
+- Draft changes, including resource visibility changes, take effect on the participant page only when republished. To withdraw content immediately, unpublish first.
 
 ## Recovery checks
 

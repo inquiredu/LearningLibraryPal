@@ -13,6 +13,7 @@
 # State lives in .clasp.poc.json and .poc.json (both ignored by Git).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+PROJECT_DIR=$(pwd -P)
 
 [ -x node_modules/.bin/clasp ] || npm ci --ignore-scripts
 CLASP="$PWD/node_modules/.bin/clasp"
@@ -23,11 +24,13 @@ DEPLOY_FILE=CaptureDeploy.js
 TITLE=${POC_TITLE:-Live Capture POC}
 WEBAPP_BASE=https://script.google.com/macros/s
 
+POC_IGNORE=$(mktemp)
+sed '/^CaptureDeploy\.js$/d' .claspignore > "$POC_IGNORE"
 cp "$MANIFEST" "$MANIFEST.poc-original"
-trap 'mv -f "$MANIFEST.poc-original" "$MANIFEST"' EXIT
+trap 'mv -f "$MANIFEST.poc-original" "$MANIFEST"; rm -f "$DEPLOY_FILE" "$POC_IGNORE"' EXIT
 
 # Absolute paths: clasp 3.4.1 rejects a relative -P file as "escapes project root".
-clasp_p() { "$CLASP" -P "$PWD/$PROJECT" -I "$PWD/.claspignore" "$@"; }
+clasp_p() { "$CLASP" -P "$PROJECT_DIR/$PROJECT" -I "$POC_IGNORE" "$@"; }
 
 set_access() {
   node -e '

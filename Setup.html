@@ -54,9 +54,9 @@
       <div class="success-msg" id="successMsg">✅ Configuration saved successfully!</div>
 
       <div class="form-group">
-        <label>Gemini API Key *</label>
+        <label>Gemini API Key (optional)</label>
         <input type="password" id="geminiKey" placeholder="AIzaSy...">
-        <div class="hint">Get your key from <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>. This powers the AI features of the platform.</div>
+        <div class="hint">Get your key from <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>. Add a key to enable AI features. You can set up the library without one.</div>
       </div>
 
       <div class="form-group">
@@ -69,10 +69,20 @@
         <input type="text" id="rootFolderId" placeholder="1A2B3C4D5E6F...">
         <div class="hint">The Drive Folder ID where new session folders will be created. If left blank, a new folder "Learning Library — Master Folder" will be automatically created in the same location as your spreadsheet.</div>
       </div>
+      <div class="form-group">
+        <label for="dashboardUrl">Dashboard deployment URL</label>
+        <input type="url" id="dashboardUrl" placeholder="https://script.google.com/macros/s/…/exec">
+        <div class="hint">Save once before deploying, then return here and enter the dashboard’s /exec URL.</div>
+      </div>
+      <div class="form-group">
+        <label for="participantUrl">Participant deployment URL (optional)</label>
+        <input type="url" id="participantUrl" placeholder="https://script.google.com/macros/s/…/exec">
+        <div class="hint">Leave blank to use the dashboard deployment for participant pages.</div>
+      </div>
     </div>
     <div class="panel-footer">
       <button class="btn btn-ghost" onclick="google.script.host.close()">Close</button>
-      <button class="btn btn-primary" id="saveBtn" onclick="saveConfig()">Save Configuration</button>
+      <button class="btn btn-primary" id="saveBtn" disabled onclick="saveConfig()">Save Configuration</button>
     </div>
   </div>
 
@@ -84,6 +94,9 @@
           document.getElementById('geminiKey').placeholder = config.hasGeminiKey ? 'Saved — leave blank to keep existing key' : 'Paste your API key';
           document.getElementById('geminiModel').value = config.geminiModel || '';
           document.getElementById('rootFolderId').value = config.rootFolderId || '';
+          document.getElementById('dashboardUrl').value = config.dashboardUrl || '';
+          document.getElementById('participantUrl').value = config.participantUrl || '';
+          document.getElementById('saveBtn').disabled = false;
         })
         .withFailureHandler(function(err) { alert(err.message); })
         .getSetupConfig();
@@ -98,7 +111,9 @@
       var config = {
         geminiKey: document.getElementById('geminiKey').value.trim(),
         geminiModel: document.getElementById('geminiModel').value.trim(),
-        rootFolderId: document.getElementById('rootFolderId').value.trim()
+        rootFolderId: document.getElementById('rootFolderId').value.trim(),
+        dashboardUrl: document.getElementById('dashboardUrl').value.trim(),
+        participantUrl: document.getElementById('participantUrl').value.trim()
       };
 
       google.script.run

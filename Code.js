@@ -48,7 +48,7 @@ function showWizard() {
 function processWizardSubmit(params) {
   AuthService.requireUser();
   const result = SessionService.setupSession(params);
-  CacheService.getScriptCache().remove('dashboard_v2');
+  invalidateLibraryCache_();
   // A live-capture event turns capture on for the new session right away.
   const template = params && params.captureTemplate;
   if (template && CAPTURE_TEMPLATES[template]) {
@@ -136,26 +136,11 @@ function triggerCalendarAuth() {
 
 function openDashboard() {
   AuthService.requireUser();
-  // Read the URL cached when doGet() first ran — that is always the live /exec URL.
-  // Calling ScriptApp.getService().getUrl() from a menu trigger returns the /dev URL,
-  // which only works for script editors and appears "not available" to everyone else.
-  var url = '';
-  // With live capture's two deployments, the sign-in one serves the dashboard (CaptureDeploy.js).
-  if (typeof CAPTURE_BOARD_URL === 'string' && /^https:\/\/script\.google\.com\//.test(CAPTURE_BOARD_URL)) url = CAPTURE_BOARD_URL;
-  if (!url) try { url = PropertiesService.getScriptProperties().getProperty('WEB_APP_URL') || ''; } catch(e) {}
+  const url = getWebAppUrl_();
   if (!url) {
-    // Fallback if the web app hasn't been opened yet since last deploy
-    try { url = ScriptApp.getService().getUrl() || ''; } catch(e) {}
-  }
-  if (!url) {
-    SpreadsheetApp.getUi().alert(
-      '⚠️  Dashboard URL not found.\n\n' +
-      'Open the web app once in your browser (Deploy → Manage deployments → copy the /exec URL), ' +
-      'then return here and the menu item will work automatically.'
-    );
+    SpreadsheetApp.getUi().alert('Deploy the web app and save its /exec URL in Initial Setup.');
     return;
   }
-  const safeUrl = url.replace(/'/g, "\\'").replace(/"/g, '&quot;');
   const html = HtmlService.createHtmlOutput(
     `<!DOCTYPE html><html><body style="font-family:'Google Sans',Arial,sans-serif;margin:0;padding:20px 24px;background:#fff;">
     <div style="border:1px solid #DDE4ED;border-radius:8px;overflow:hidden;">
@@ -165,49 +150,74 @@ function openDashboard() {
       </div>
       <div style="padding:16px;text-align:center;">
         <p style="margin:0 0 16px;color:#444;font-size:13px;">Dashboard is opening in a new tab.</p>
-        <a href="${safeUrl}" target="_blank"
+        <a href="${url}" target="_blank"
            style="display:inline-block;background:#003865;color:#fff;padding:10px 28px;border-radius:6px;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:.3px;">
           Open Dashboard &rarr;
         </a>
       </div>
     </div>
-    <script>window.open('${safeUrl}', '_blank');<\/script>
+    <script>window.open('${url}', '_blank');<\/script>
     </body></html>`
   ).setWidth(340).setHeight(170);
   SpreadsheetApp.getUi().showModalDialog(html, 'Open Dashboard');
 }
 
 function showSetupWizard() {
-  AuthService.requireOwner();
+  AuthService.requireSetupOwner_();
   const html = HtmlService.createHtmlOutputFromFile('Setup')
     .setWidth(500)
-    .setHeight(420);
+    .setHeight(540);
   SpreadsheetApp.getUi().showModalDialog(html, '⚙️ Initial Setup Wizard');
 }
 
 function getSetupConfig() {
-  AuthService.requireOwner();
+  AuthService.requireSetupOwner_();
   const props = PropertiesService.getScriptProperties();
   return {
     hasGeminiKey: !!props.getProperty('GEMINI_API_KEY'),
     geminiModel: props.getProperty('GEMINI_MODEL') || CONFIG.GEMINI_MODEL,
-    rootFolderId: props.getProperty('ROOT_FOLDER_ID') || ''
+    rootFolderId: props.getProperty('ROOT_FOLDER_ID') || '',
+    dashboardUrl: props.getProperty('WEB_APP_URL') || '',
+    participantUrl: props.getProperty('CAPTURE_PUBLIC_URL') || ''
   };
 }
 
 function saveSetupConfig(config) {
-  AuthService.requireOwner();
+  AuthService.requireSetupOwner_();
   const props = PropertiesService.getScriptProperties();
   const sheet = SpreadsheetApp.getActiveSpreadsheet();
   if (!sheet) throw new Error('Save setup from the bound Google Sheet.');
   const model = String(config.geminiModel || CONFIG.GEMINI_MODEL).trim();
+  const root = String(config.rootFolderId || '').trim();
+  const dashboard = String(config.dashboardUrl || '').trim();
+  const participant = String(config.participantUrl || '').trim();
   if (!/^gemini-[a-zA-Z0-9.-]+$/.test(model)) throw new Error('Enter a valid Gemini model ID.');
-  props.setProperty('MASTER_SPREADSHEET_ID', sheet.getId());
-  props.setProperty('OWNER_EMAIL', AuthService.email());
-  props.setProperty('GEMINI_MODEL', model);
-  SessionService.ensureMasterSheet();
-  if (config.geminiKey) props.setProperty('GEMINI_API_KEY', config.geminiKey);
-  if (config.rootFolderId) props.setProperty('ROOT_FOLDER_ID', config.rootFolderId);
+  if ([dashboard, participant].some(url => url && !isDeploymentUrl_(url))) {
+    throw new Error('Enter the Apps Script deployment /exec URL from Deploy → Manage deployments.');
+  }
+  if (root) DriveApp.getFolderById(root).getName();
+
+  withResourceWriteLock_(() => {
+    SessionService.ensureMasterSheet(sheet);
+    SpreadsheetApp.flush();
+    props.setProperties({
+      MASTER_SPREADSHEET_ID: sheet.getId(),
+      MASTER_SCRIPT_ID: ScriptApp.getScriptId(),
+      OWNER_EMAIL: AuthService.email(),
+      GEMINI_MODEL: model
+    });
+    if (config.geminiKey) props.setProperty('GEMINI_API_KEY', String(config.geminiKey).trim());
+    for (const [field, property, value] of [
+      ['rootFolderId', 'ROOT_FOLDER_ID', root],
+      ['dashboardUrl', 'WEB_APP_URL', dashboard],
+      ['participantUrl', 'CAPTURE_PUBLIC_URL', participant]
+    ]) {
+      if (!(field in config)) continue;
+      if (value) props.setProperty(property, value);
+      else props.deleteProperty(property);
+    }
+    invalidateLibraryCache_();
+  });
   return true;
 }
 

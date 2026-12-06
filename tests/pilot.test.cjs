@@ -15,9 +15,16 @@ function authContext(email = '', props = {}, effective = 'owner@example.org', ac
   return load(['Config.js', 'AuthService.js', 'StorageService.js', 'Code.js', 'WebApp.js'], {
     Session: { getActiveUser: () => ({ getEmail: () => email }), getEffectiveUser: () => ({ getEmail: () => effective }) },
     PropertiesService: { getScriptProperties: () => ({
-      getProperty: key => props[key] || null, setProperty: (key, value) => { props[key] = value; }
+      getProperty: key => props[key] || null,
+      setProperty: (key, value) => { props[key] = value; },
+      setProperties: values => Object.assign(props, values),
+      deleteProperty: key => { delete props[key]; }
+
     }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => activeSheet }
+    SpreadsheetApp: { getActiveSpreadsheet: () => activeSheet, flush() {} },
+    ScriptApp: { getScriptId: () => 'script-id', getService: () => ({ getUrl: () => '' }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    CacheService: { getScriptCache: () => ({ remove() {} }) }
   });
 }
 
@@ -38,7 +45,7 @@ test('owner, explicit facilitator and configured domain work; blank domain is ow
   assert.equal(c.eval('AuthService.isAuthorized()'), false);
   c.eval("CONFIG.ALLOWED_EMAILS = ['GUEST@example.net']");
   assert.equal(c.eval('AuthService.isAuthorized()'), true);
-  assert.throws(() => c.eval('AuthService.requireOwner()'), /Only the library owner/);
+  assert.throws(() => c.eval('AuthService.requireSetupOwner_()'), /Only the library owner/);
   c.eval("CONFIG.ALLOWED_EMAILS = []; CONFIG.ALLOWED_DOMAIN = 'example.net'");
   assert.equal(c.eval('AuthService.isAuthorized()'), true);
   const anonymous = authContext('', {}, 'owner@example.org', {});
@@ -47,10 +54,11 @@ test('owner, explicit facilitator and configured domain work; blank domain is ow
 
 test('setup records owner and spreadsheet, keeps blank key unchanged, and never returns secrets', () => {
   const props = { GEMINI_API_KEY: 'FAKE_PRIVATE_KEY' };
-  const c = authContext('owner@example.org', props, 'owner@example.org', { getId: () => 'sheet-id' });
+  const c = authContext('owner@example.org', props, 'owner@example.org', { getId: () => 'sheet-id', getOwner: () => ({ getEmail: () => 'owner@example.org' }) });
   c.SessionService = { ensureMasterSheet() {} };
   c.saveSetupConfig({ geminiModel: 'gemini-3.8-flash', geminiKey: '' });
   assert.equal(props.MASTER_SPREADSHEET_ID, 'sheet-id');
+  assert.equal(props.MASTER_SCRIPT_ID, 'script-id');
   assert.equal(props.OWNER_EMAIL, 'owner@example.org');
   assert.equal(props.GEMINI_API_KEY, 'FAKE_PRIVATE_KEY');
   assert.equal(c.getSetupConfig().hasGeminiKey, true);
@@ -62,7 +70,7 @@ test('setup records owner and spreadsheet, keeps blank key unchanged, and never 
 test('master spreadsheet access uses configured ID without an active editor', () => {
   let opened;
   const c = load(['StorageService.js'], {
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'configured-id' }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: key => key === 'MASTER_SPREADSHEET_ID' ? 'configured-id' : null }) },
     SpreadsheetApp: { openById: id => { opened = id; return { name: 'Master' }; }, getActiveSpreadsheet: () => null }
   });
   assert.equal(c.eval('StorageService.master().name'), 'Master');
@@ -238,7 +246,7 @@ test('resource mutations cannot run while synthesis owns the lock', () => {
   assert.equal(calls, 0);
 });
 
-test('new sessions retain the existing schema and receive a unique ID and library link', () => {
+test('new sessions retain the existing schema and receive a unique ID while still a draft', () => {
   let written;
   const c = load(['SessionService.js'], {
     StorageService: { master: () => ({ getSheetByName: () => ({ appendRow: row => { written = row; } }) }) },
@@ -250,5 +258,70 @@ test('new sessions retain the existing schema and receive a unique ID and librar
   const result = c.eval('SessionService.setupSession({ name: "Pilot", theme: "Learning", date: "2026-10-03", audience: "Educators" })');
   assert.equal(result.sessionId, 'S-unique-session-id');
   assert.equal(written.length, 15);
-  assert.equal(written[9], 'https://script.google.com/macros/s/pilot/exec?page=library&session=S-unique-session-id');
+  assert.equal(written[9], '');
+});
+
+test('setup refuses another spreadsheet’s settings and ignores non-owner editors', () => {
+  const sheet = { getId: () => 'copy', getOwner: () => ({ getEmail: () => 'owner@example.org' }) };
+  const copied = authContext('owner@example.org', { MASTER_SPREADSHEET_ID: 'original' }, 'owner@example.org', sheet);
+  assert.throws(() => copied.getSetupConfig(), /clean template/);
+  const editor = authContext('editor@example.org', {}, 'editor@example.org', sheet);
+  assert.throws(() => editor.saveSetupConfig({}), /Only the library owner/);
+});
+
+test('setup validates deployment URLs and routes participant links separately from previews', () => {
+  const props = {};
+  const sheet = { getId: () => 'sheet-id', getOwner: () => ({ getEmail: () => 'owner@example.org' }) };
+  const c = authContext('owner@example.org', props, 'owner@example.org', sheet);
+  c.SessionService = { ensureMasterSheet() {} };
+  const dashboardUrl = 'https://script.google.com/macros/s/dashboard/exec';
+  const participantUrl = 'https://script.google.com/macros/s/participants/exec';
+  assert.throws(() => c.saveSetupConfig({ dashboardUrl: dashboardUrl.replace('/exec', '/dev') }), /deployment \/exec URL/);
+  assert.equal(props.MASTER_SPREADSHEET_ID, undefined);
+  c.saveSetupConfig({ dashboardUrl, participantUrl });
+  assert.equal(c.webGetAppBaseUrl(), dashboardUrl);
+  assert.equal(c.libraryUrl_('S-1'), participantUrl + '?page=library&session=S-1');
+  c.saveSetupConfig({ dashboardUrl, participantUrl: '' });
+  assert.equal(c.libraryUrl_('S-1'), dashboardUrl + '?page=library&session=S-1');
+});
+
+test('participant links serve only the approved snapshot until republished or withdrawn', () => {
+  const c = authContext('owner@example.org', {
+    OWNER_EMAIL: 'owner@example.org',
+    WEB_APP_URL: 'https://script.google.com/macros/s/dashboard/exec'
+  });
+  const rows = [];
+  const sheet = {
+    getLastRow: () => rows.length,
+    getLastColumn: () => Math.max(0, ...rows.map(row => row.length)),
+    getMaxRows: () => 1000,
+    getMaxColumns: () => 26,
+    getRange: (r, col, count, width) => ({
+      getValues: () => rows.slice(r - 1, r - 1 + count).map(row => row.slice(col - 1, col - 1 + width)),
+      setValues: values => { rows[r - 1] = Array.from(values[0]); },
+      clearContent: () => { rows[r - 1] = []; }
+    })
+  };
+  let storedSheet;
+  c.SpreadsheetApp.openById = () => ({
+    getSheetByName: () => storedSheet,
+    insertSheet: () => { storedSheet = sheet; return sheet; }
+  });
+  let draft = 'First draft 🌱'.repeat(7000);
+  c.LibraryService = { buildLibraryData: () => ({ brief: { overview: draft } }) };
+  c.PropertiesService.getScriptProperties().setProperty('MASTER_SPREADSHEET_ID', 'sheet-id');
+  vm.runInContext(source('PublicationService.js'), c);
+  assert.throws(() => c.getLibraryData('S-1'), /unavailable/);
+  assert.equal(c.getLibraryPreview('S-1').brief.overview, draft);
+  c.webSetLibraryPublished('S-1', true);
+  assert.equal(c.getLibraryData('S-1').brief.overview, draft);
+  assert.ok(rows[1].length > 3);
+  assert.deepEqual(Array.from(c.eval('PublicationService.publishedIds()')), ['S-1']);
+  draft = 'Second draft';
+  assert.notEqual(c.getLibraryData('S-1').brief.overview, draft);
+  c.webSetLibraryPublished('S-1', true);
+  assert.equal(c.getLibraryData('S-1').brief.overview, draft);
+  assert.equal(rows[1][3], '');
+  c.webSetLibraryPublished('S-1', false);
+  assert.throws(() => c.getLibraryData('S-1'), /unavailable/);
 });

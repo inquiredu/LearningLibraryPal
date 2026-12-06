@@ -45,12 +45,10 @@ function captureRoute_(page, e) {
 
 /**
  * The facilitator deployment's address (board, dashboard, table cards).
- * scripts/poc.sh writes CAPTURE_BOARD_URL; otherwise the address doGet cached.
+ * scripts/poc.sh writes CAPTURE_BOARD_URL; otherwise Initial Setup supplies the URL.
  */
 function captureBoardBase_() {
-  if (typeof CAPTURE_BOARD_URL === 'string' && /^https:\/\/script\.google\.com\//.test(CAPTURE_BOARD_URL)) return CAPTURE_BOARD_URL;
-  const cached = PropertiesService.getScriptProperties().getProperty('WEB_APP_URL');
-  return cached || getWebAppUrl_();
+  return getWebAppUrl_();
 }
 
 /** Every link a facilitator hands out or opens for one session. */
@@ -73,10 +71,7 @@ function captureLinks_(sessionId, config) {
  * property also works; otherwise this deployment's own URL is used.
  */
 function capturePublicBase_() {
-  if (typeof CAPTURE_PUBLIC_URL === 'string' && /^https:\/\/script\.google\.com\//.test(CAPTURE_PUBLIC_URL)) return CAPTURE_PUBLIC_URL;
-  const fromProps = PropertiesService.getScriptProperties().getProperty('CAPTURE_PUBLIC_URL');
-  if (fromProps && /^https:\/\/script\.google\.com\//.test(fromProps)) return fromProps;
-  return getWebAppUrl_();
+  return getParticipantBaseUrl_();
 }
 
 function captureValidateKeyFormat_(key) {

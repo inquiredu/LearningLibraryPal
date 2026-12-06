@@ -181,13 +181,13 @@ function apiContext({ email = '', config = {}, snap = {}, audit = {}, ai = {} } 
   const cfg = { ...BASE_CONFIG, paperFlipDots: {}, ...config };
   const data = { signals: [], flips: [], flipDots: [], cards: [], groups: [], votes: [], testDrive: [], ...snap };
   const AI = { model: 'gemini-test', tokens: '10 in, 5 out', cost: 0.0012, raw: { echo: true } };
-  const c = load(['Config.js', 'AuthService.js', 'CaptureTemplates.js', 'CaptureLogic.js', 'CaptureApi.js'], {
+  const c = load(['Config.js', 'AuthService.js', 'CaptureTemplates.js', 'CaptureLogic.js', 'CaptureApi.js', 'WebApp.js'], {
     Session: { getActiveUser: () => ({ getEmail: () => email }), getEffectiveUser: () => ({ getEmail: () => 'owner@example.org' }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: key => (key === 'OWNER_EMAIL' ? 'owner@example.org' : null) }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => null },
     Utilities: { formatDate: () => 'November 18, 2026 3:00 PM' },
     validateSessionId_: id => { if (!/^S-[a-zA-Z0-9-]+$/.test(String(id))) throw new Error('Invalid session link.'); return id; },
-    getWebAppUrl_: () => 'https://script.google.com/macros/s/x/exec',
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/x/exec' }) },
     SessionService: { getSession: () => ({ id: 'S-1', name: 'Test', dbUrl: 'https://docs.google.com/spreadsheets/d/DB/edit' }), getAllSessions: () => [] },
     CaptureStore: {
       as: (actor, stage) => { actors.push([actor, stage]); },
@@ -371,7 +371,7 @@ test('board links point at the public deployment for tables and the sign-in one 
   assert.match(links.tableCards, /\/s\/BOARD\/exec\?page=tablecards&session=S-1$/);
   assert.match(h.c.captureGetTableCardsData('S-1').tableLink, /\/s\/PUBLIC\//);
   h.c.CAPTURE_PUBLIC_URL = 'https://evil.example/exec';
-  assert.match(h.c.captureGetBoard('S-1').links.table, /\/s\/x\/exec/);
+  assert.match(h.c.captureGetBoard('S-1').links.table, /\/s\/BOARD\/exec/);
 });
 
 // ─── From paper, the audit trail and the results document ───────────────────

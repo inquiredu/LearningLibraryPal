@@ -54,7 +54,7 @@ fs.writeFileSync('.clasp.json', JSON.stringify(settings, null, 2) + '\n');
 JS
 fi
 
-"$CLASP" push
+"$CLASP" push --force
 
 echo "Source uploaded. A web-app deployment has NOT been created or updated."
 echo "1. Run npm run open to open the bound Google Sheet."
